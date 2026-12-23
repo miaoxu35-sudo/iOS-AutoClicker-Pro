@@ -50,15 +50,18 @@ typedef NS_ENUM(NSInteger, ACMarkerRole) {
 
 @property (nonatomic, assign, readonly) BOOL isCollapsed;
 @property (nonatomic, assign) BOOL isRunning;
+@property (nonatomic, assign) BOOL isRecording;
 @property (nonatomic, assign) BOOL markersHidden;
 
 @property (nonatomic, copy, nullable) dispatch_block_t onToggleRun;
+@property (nonatomic, copy, nullable) dispatch_block_t onToggleRecord;
 @property (nonatomic, copy, nullable) dispatch_block_t onAddTap;
 @property (nonatomic, copy, nullable) dispatch_block_t onAddSwipe;
 @property (nonatomic, copy, nullable) dispatch_block_t onToggleSettings;
 @property (nonatomic, copy, nullable) dispatch_block_t onToggleMarkersVisibility;
 
 - (void)updateRunningState:(BOOL)running cycleCount:(NSInteger)cycles;
+- (void)updateRecordingState:(BOOL)recording recordedSteps:(NSInteger)steps;
 - (void)clampToContainerBounds:(CGRect)bounds animated:(BOOL)animated;
 
 @end

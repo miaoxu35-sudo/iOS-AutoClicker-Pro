@@ -321,6 +321,7 @@
 @property (nonatomic, strong) UIVisualEffectView *blurView;
 @property (nonatomic, strong) UIStackView *stackView;
 @property (nonatomic, strong) UIButton *runBtn;
+@property (nonatomic, strong) UIButton *recordBtn;
 @property (nonatomic, strong) UILabel *cycleBadge;
 @property (nonatomic, strong) UIButton *addTapBtn;
 @property (nonatomic, strong) UIButton *addSwipeBtn;
@@ -333,7 +334,7 @@
 @implementation ACFloatingControlBar
 
 static const CGFloat kBarWidth = 48.0;
-static const CGFloat kBarExpandedHeight = 274.0;
+static const CGFloat kBarExpandedHeight = 310.0;
 static const CGFloat kOrbSize = 44.0;
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -362,6 +363,7 @@ static const CGFloat kOrbSize = 44.0;
         grip.translatesAutoresizingMaskIntoConstraints = NO;
 
         _runBtn = [self makeIconButton:@"▶" tint:[UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:1.0] action:@selector(tapRun)];
+        _recordBtn = [self makeIconButton:@"●" tint:[UIColor colorWithRed:1.0 green:0.27 blue:0.23 alpha:1.0] action:@selector(tapRecord)];
         _cycleBadge = [[UILabel alloc] init];
         _cycleBadge.font = [UIFont monospacedDigitSystemFontOfSize:9.5 weight:UIFontWeightSemibold];
         _cycleBadge.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.85];
@@ -375,7 +377,7 @@ static const CGFloat kOrbSize = 44.0;
         _collapseBtn = [self makeIconButton:@"‹" tint:[[UIColor whiteColor] colorWithAlphaComponent:0.7] action:@selector(tapCollapse)];
 
         _stackView = [[UIStackView alloc] initWithArrangedSubviews:@[
-            grip, _runBtn, _cycleBadge, _addTapBtn, _addSwipeBtn, _settingsBtn, _visibilityBtn, _collapseBtn
+            grip, _runBtn, _recordBtn, _cycleBadge, _addTapBtn, _addSwipeBtn, _settingsBtn, _visibilityBtn, _collapseBtn
         ]];
         _stackView.axis = UILayoutConstraintAxisVertical;
         _stackView.alignment = UIStackViewAlignmentCenter;
@@ -414,7 +416,7 @@ static const CGFloat kOrbSize = 44.0;
     btn.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
         [btn.widthAnchor constraintEqualToConstant:36],
-        [btn.heightAnchor constraintEqualToConstant:32],
+        [btn.heightAnchor constraintEqualToConstant:30],
     ]];
     [btn addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return btn;
@@ -436,7 +438,7 @@ static const CGFloat kOrbSize = 44.0;
         self.blurView.layer.borderColor = [UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:0.85].CGColor;
         [self.orbBtn setTitle:cycles > 0 ? [NSString stringWithFormat:@"%ld", (long)cycles] : @"▶" forState:UIControlStateNormal];
         self.orbBtn.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightBold];
-    } else {
+    } else if (!self.isRecording) {
         [self.runBtn setTitle:@"▶" forState:UIControlStateNormal];
         [self.runBtn setTitleColor:[UIColor colorWithRed:0.19 green:0.82 blue:0.35 alpha:1.0] forState:UIControlStateNormal];
         self.cycleBadge.text = @"待机";
@@ -444,6 +446,29 @@ static const CGFloat kOrbSize = 44.0;
         self.blurView.layer.borderColor = [[UIColor whiteColor] colorWithAlphaComponent:0.18].CGColor;
         [self.orbBtn setTitle:@"⚡" forState:UIControlStateNormal];
         self.orbBtn.titleLabel.font = [UIFont boldSystemFontOfSize:18];
+    }
+}
+
+- (void)updateRecordingState:(BOOL)recording recordedSteps:(NSInteger)steps {
+    self.isRecording = recording;
+    if (recording) {
+        [self.recordBtn setTitle:@"⏹" forState:UIControlStateNormal];
+        [self.recordBtn setTitleColor:[UIColor colorWithRed:1.0 green:0.27 blue:0.23 alpha:1.0] forState:UIControlStateNormal];
+        self.cycleBadge.text = [NSString stringWithFormat:@"录%ld步", (long)steps];
+        self.cycleBadge.textColor = [UIColor colorWithRed:1.0 green:0.36 blue:0.32 alpha:1.0];
+        self.blurView.layer.borderColor = [UIColor colorWithRed:1.0 green:0.27 blue:0.23 alpha:0.95].CGColor;
+        [self.orbBtn setTitle:[NSString stringWithFormat:@"●%ld", (long)steps] forState:UIControlStateNormal];
+        self.orbBtn.titleLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightBold];
+    } else {
+        [self.recordBtn setTitle:@"●" forState:UIControlStateNormal];
+        [self.recordBtn setTitleColor:[UIColor colorWithRed:1.0 green:0.27 blue:0.23 alpha:1.0] forState:UIControlStateNormal];
+        if (!self.isRunning) {
+            self.cycleBadge.text = @"待机";
+            self.cycleBadge.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.75];
+            self.blurView.layer.borderColor = [[UIColor whiteColor] colorWithAlphaComponent:0.18].CGColor;
+            [self.orbBtn setTitle:@"⚡" forState:UIControlStateNormal];
+            self.orbBtn.titleLabel.font = [UIFont boldSystemFontOfSize:18];
+        }
     }
 }
 
@@ -510,6 +535,7 @@ static const CGFloat kOrbSize = 44.0;
 }
 
 - (void)tapRun { if (self.onToggleRun) self.onToggleRun(); }
+- (void)tapRecord { if (self.onToggleRecord) self.onToggleRecord(); }
 - (void)tapAddTap { if (self.onAddTap) self.onAddTap(); }
 - (void)tapAddSwipe { if (self.onAddSwipe) self.onAddSwipe(); }
 - (void)tapSettings { if (self.onToggleSettings) self.onToggleSettings(); }

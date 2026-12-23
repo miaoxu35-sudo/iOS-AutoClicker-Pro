@@ -6,6 +6,7 @@
 #import "ACAutoClickerController.h"
 #import "ACModels.h"
 #import "ACTouchEngine.h"
+#import "ACTouchRecorder.h"
 #import "ACOverlayViews.h"
 #import "ACSettingsPanelView.h"
 
@@ -121,16 +122,17 @@
 
     // 4. Collapsible floating control bar
     CGFloat barX = MAX(10.0, size.width - 60.0);
-    CGFloat barY = MAX(80.0, (size.height - 274.0) * 0.5);
-    self.controlBar = [[ACFloatingControlBar alloc] initWithFrame:CGRectMake(barX, barY, 48.0, 274.0)];
+    CGFloat barY = MAX(80.0, (size.height - 310.0) * 0.5);
+    self.controlBar = [[ACFloatingControlBar alloc] initWithFrame:CGRectMake(barX, barY, 48.0, 310.0)];
     [rootView addSubview:self.controlBar];
 
     // 5. Wire callbacks
     [self bindCallbacks];
 
-    // 6. Wire Touch Engine
+    // 6. Wire Touch Engine & Recorder
     ACTouchEngine *engine = [ACTouchEngine sharedEngine];
     engine.excludedOverlayWindow = self.overlayWindow;
+    [ACTouchRecorder sharedRecorder].ignoredOverlayWindow = self.overlayWindow;
 
     // 7. Observe orientation / size changes & backgrounding
     __weak typeof(self) weakSelf = self;
@@ -157,6 +159,9 @@
 
     self.controlBar.onToggleRun = ^{
         [weakSelf toggleAutoClick];
+    };
+    self.controlBar.onToggleRecord = ^{
+        [weakSelf toggleRecording];
     };
     self.controlBar.onAddTap = ^{
         [weakSelf addTapActionOnScreen];
@@ -198,6 +203,14 @@
     engine.onVisualTouch = ^(CGPoint point, BOOL isSwipe) {
         UIView *root = weakSelf.overlayWindow.overlayRootVC.view;
         [ACOverlayEffects showRippleAtPoint:point isSwipe:isSwipe inView:root];
+    };
+
+    ACTouchRecorder *recorder = [ACTouchRecorder sharedRecorder];
+    recorder.onStepRecorded = ^(NSInteger totalRecordedCount, ACActionItem *latestItem) {
+        [weakSelf.controlBar updateRecordingState:YES recordedSteps:totalRecordedCount];
+        UIView *root = weakSelf.overlayWindow.overlayRootVC.view;
+        CGPoint pt = [latestItem startPointInSize:[weakSelf currentCanvasSize]];
+        [ACOverlayEffects showRippleAtPoint:pt isSwipe:(latestItem.type == ACActionTypeSwipe) inView:root];
     };
 }
 
@@ -364,7 +377,59 @@
 
 #pragma mark - Control Bar Actions
 
+- (void)toggleRecording {
+    ACTouchRecorder *recorder = [ACTouchRecorder sharedRecorder];
+    if (recorder.isRecording) {
+        NSArray<ACActionItem *> *recorded = [recorder stopRecording];
+        [self.controlBar updateRecordingState:NO recordedSteps:0];
+        self.markersHidden = NO;
+        self.controlBar.markersHidden = NO;
+
+        if (recorded.count > 0) {
+            ACPresetStore *store = [ACPresetStore sharedStore];
+            NSString *presetName = [NSString stringWithFormat:@"录制方案 %lu", (unsigned long)(store.presets.count + 1)];
+            ACPreset *newPreset = [store createPresetWithName:presetName];
+            newPreset.executionMode = ACExecutionModeSequential;
+            [newPreset.actions addObjectsFromArray:recorded];
+            [store save];
+
+            [self rebuildMarkers];
+            [self.settingsPanel reloadAllData];
+            [self showToast:[NSString stringWithFormat:@"已录制 %lu 步并保存为「%@」，点 ▶ 即可循环回放",
+                             (unsigned long)recorded.count, newPreset.name]];
+        } else {
+            [self rebuildMarkers];
+            [self showToast:@"未录制到有效操作"];
+        }
+    } else {
+        if ([ACTouchEngine sharedEngine].isRunning) {
+            [[ACTouchEngine sharedEngine] stop];
+        }
+        self.settingsPanel.hidden = YES;
+
+        // Temporarily hide existing markers so the host app is completely unobstructed while recording
+        self.markersHidden = YES;
+        self.controlBar.markersHidden = YES;
+        for (ACMarkerView *m in self.markerViews) {
+            m.hidden = YES;
+        }
+        [self.swipeOverlayView redrawSwipesForActions:@[] inSize:[self currentCanvasSize] markersHidden:YES];
+
+        [recorder startRecordingInCanvasSize:[self currentCanvasSize]];
+        [self.controlBar updateRecordingState:YES recordedSteps:0];
+        [self showToast:@"🔴 开始录制：直接正常点击/滑动屏幕，再点 ⏹ 结束保存"];
+    }
+}
+
 - (void)toggleAutoClick {
+    if ([ACTouchRecorder sharedRecorder].isRecording) {
+        [[ACTouchRecorder sharedRecorder] cancelRecording];
+        [self.controlBar updateRecordingState:NO recordedSteps:0];
+        self.markersHidden = NO;
+        self.controlBar.markersHidden = NO;
+        [self rebuildMarkers];
+    }
+
     ACTouchEngine *engine = [ACTouchEngine sharedEngine];
     if (engine.isRunning) {
         [engine stop];
@@ -447,6 +512,13 @@
 }
 
 - (void)handleAppDidEnterBackground {
+    if ([ACTouchRecorder sharedRecorder].isRecording) {
+        [[ACTouchRecorder sharedRecorder] cancelRecording];
+        [self.controlBar updateRecordingState:NO recordedSteps:0];
+        self.markersHidden = NO;
+        self.controlBar.markersHidden = NO;
+        [self rebuildMarkers];
+    }
     if ([ACTouchEngine sharedEngine].isRunning) {
         [[ACTouchEngine sharedEngine] stopWithReason:@"App 进入后台，已自动停止"];
     }

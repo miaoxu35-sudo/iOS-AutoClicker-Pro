@@ -42,6 +42,7 @@ SOURCES=(
     "src/ACIOHIDEvent.m"
     "src/ACModels.m"
     "src/ACTouchEngine.m"
+    "src/ACTouchRecorder.m"
     "src/ACOverlayViews.m"
     "src/ACSettingsPanelView.m"
     "src/ACAutoClickerController.m"
